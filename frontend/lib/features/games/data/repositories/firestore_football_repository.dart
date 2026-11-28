@@ -77,17 +77,27 @@ class FirestoreFootballRepository implements FootballRepository {
   @override
   Stream<List<FootballGame>> watchDay(DateTime date) {
     final presets = FootballSchedule.forDay(date);
+    final decoded = <String, FootballGame>{};
+    bool? previousFromCache;
     return _collection
         .where(FieldPath.documentId, whereIn: presets.map((g) => g.id).toList())
         .snapshots(includeMetadataChanges: true)
         .map((snapshot) {
+          final fromCache = snapshot.metadata.isFromCache;
+          if (fromCache != previousFromCache) {
+            decoded.clear();
+            previousFromCache = fromCache;
+          } else {
+            for (final change in snapshot.docChanges) {
+              decoded.remove(change.doc.id);
+            }
+          }
           final docs = {for (final doc in snapshot.docs) doc.id: doc.data()};
           return presets
               .map(
-                (preset) => _decode(
-                  preset,
-                  docs[preset.id],
-                  fromCache: snapshot.metadata.isFromCache,
+                (preset) => decoded.putIfAbsent(
+                  preset.id,
+                  () => _decode(preset, docs[preset.id], fromCache: fromCache),
                 ),
               )
               .toList();

@@ -37,6 +37,21 @@ class FootballDayView extends StatefulWidget {
 
 class _FootballDayViewState extends State<FootballDayView> {
   int _tab = 0;
+  late final AppLifecycleListener _lifecycleListener;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () => context.read<FootballCubit>().refreshClock(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -132,9 +147,8 @@ class _FootballDayViewState extends State<FootballDayView> {
             child: BlocConsumer<AuthCubit, AuthState>(
               listener: (context, state) {
                 if (state is AuthError) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(state.message)));
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(state.message)));
                 }
               },
               builder: (context, state) {
@@ -221,13 +235,13 @@ class _Schedule extends StatelessWidget {
         const SizedBox(height: 14),
         ArenaSwitch(
           child: Column(
-            key: ValueKey((state.date, state.loading, state.error)),
+            key: ValueKey(state.date),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (state.loading)
-                const Padding(
-                  padding: EdgeInsets.all(36),
-                  child: Center(child: CircularProgressIndicator()),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(l.fdAvailabilityUnknown),
                 )
               else if (state.error) ...[
                 Text(l.fdNetworkError),
@@ -236,64 +250,65 @@ class _Schedule extends StatelessWidget {
                       context.read<FootballCubit>().selectDate(state.date),
                   child: Text(l.retry),
                 ),
-              ] else ...[
-                if (state.games.any((game) => game.fromCache))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(l.fdOffline),
+              ] else if (state.games.any((game) => game.fromCache))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(l.fdOffline),
+                ),
+              if (mineOnly && uid == null)
+                FilledButton(
+                  onPressed: () => context.push(RouteConstants.login),
+                  child: Text(demoMode ? l.fdDemoSignIn : l.fdSignIn),
+                )
+              else if (games.isEmpty && !state.loading && !state.error)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(l.fdNoBookings),
+                ),
+              if (featured != null) ...[
+                ArenaScoreboard(
+                  game: featured,
+                  caption: l.fdUpcomingGame.toUpperCase(),
+                ),
+                const SizedBox(height: 12),
+                ArenaAvailability(game: featured),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () => openGame(featured),
+                  child: Text(
+                    featured.bookings.containsKey(uid)
+                        ? l.fdYourBooking
+                        : l.fdChooseTeam,
                   ),
-                if (mineOnly && uid == null)
-                  FilledButton(
-                    onPressed: () => context.push(RouteConstants.login),
-                    child: Text(demoMode ? l.fdDemoSignIn : l.fdSignIn),
-                  )
-                else if (games.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(l.fdNoBookings),
-                  ),
-                if (featured != null) ...[
-                  ArenaScoreboard(
-                    game: featured,
-                    caption: l.fdUpcomingGame.toUpperCase(),
-                  ),
-                  const SizedBox(height: 12),
-                  ArenaAvailability(game: featured),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: () => openGame(featured),
-                    child: Text(
-                      featured.bookings.containsKey(uid)
-                          ? l.fdYourBooking
-                          : l.fdChooseTeam,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
-                for (final entry in groups.entries) ...[
-                  Row(
-                    children: [
-                      Text(
-                        entry.key,
-                        style: const TextStyle(
-                          color: FootballArena.accent,
-                          fontWeight: FontWeight.w900,
-                        ),
+                ),
+                const SizedBox(height: 20),
+              ],
+              for (final entry in groups.entries) ...[
+                Row(
+                  children: [
+                    Text(
+                      entry.key,
+                      style: const TextStyle(
+                        color: FootballArena.accent,
+                        fontWeight: FontWeight.w900,
                       ),
-                      const SizedBox(width: 10),
-                      const Expanded(child: Divider(color: FootballArena.line)),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  for (final game in entry.value)
-                    _PitchRow(
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(child: Divider(color: FootballArena.line)),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                for (final game in entry.value)
+                  RepaintBoundary(
+                    key: ValueKey(game.id),
+                    child: _PitchRow(
                       game: game,
                       booking: game.bookings[uid],
                       now: now,
                       onTap: () => openGame(game),
                     ),
-                  const SizedBox(height: 10),
-                ],
+                  ),
+                const SizedBox(height: 10),
               ],
             ],
           ),
@@ -323,9 +338,8 @@ class _Dates extends StatelessWidget {
         const SizedBox(height: 5),
         Text(
           dateTitle,
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w900),
         ),
         Row(
           children: [
@@ -459,7 +473,7 @@ class _PitchRow extends StatelessWidget {
                   height: 44,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: FootballVenuePhoto(venue),
+                    child: FootballVenuePhoto(venue, thumbnail: true),
                   ),
                 ),
           trailing: const Icon(Icons.chevron_right),

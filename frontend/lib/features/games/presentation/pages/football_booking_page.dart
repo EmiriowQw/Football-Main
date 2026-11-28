@@ -129,14 +129,20 @@ class _FootballBookingPageState extends State<FootballBookingPage> {
   @override
   Widget build(BuildContext context) => Theme(
     data: FootballArena.theme(Theme.of(context)),
-    child: BlocBuilder<FootballCubit, FootballState>(builder: _buildPage),
+    child: BlocBuilder<FootballCubit, FootballState>(
+      buildWhen: (old, next) =>
+          old.gameById(widget.gameId) != next.gameById(widget.gameId) ||
+          old.loading != next.loading ||
+          old.error != next.error ||
+          old.saving != next.saving ||
+          old.clockRevision != next.clockRevision,
+      builder: _buildPage,
+    ),
   );
 
   Widget _buildPage(BuildContext context, FootballState state) {
     final l = AppLocalizations.of(context);
-    final game = state.games
-        .where((game) => game.id == widget.gameId)
-        .firstOrNull;
+    final game = state.gameById(widget.gameId);
     if (game == null) {
       return Scaffold(
         appBar: AppBar(title: Text(l.fdBookingTitle)),
@@ -162,7 +168,7 @@ class _FootballBookingPageState extends State<FootballBookingPage> {
       );
     }
     final mine = game.bookings[widget.uid];
-    _initialize(mine);
+    if (mine != null || !game.fromCache) _initialize(mine);
     final past = game.isPast(DateTime.now());
     final guest = widget.uid == null;
     final locked = past || state.saving || game.fromCache || guest;
@@ -285,9 +291,20 @@ class _FootballBookingPageState extends State<FootballBookingPage> {
                         if (game.fromCache) ...[
                           const SizedBox(height: 10),
                           Text(
-                            l.fdOffline,
+                            state.error
+                                ? l.fdNetworkError
+                                : state.loading
+                                ? l.fdAvailabilityUnknown
+                                : l.fdOffline,
                             style: const TextStyle(color: FootballArena.muted),
                           ),
+                          if (state.error)
+                            TextButton(
+                              onPressed: () => context
+                                  .read<FootballCubit>()
+                                  .selectDate(state.date),
+                              child: Text(l.retry),
+                            ),
                         ],
                         const SizedBox(height: 18),
                         if (!past) ...[
@@ -357,7 +374,8 @@ class _FootballBookingPageState extends State<FootballBookingPage> {
                           ],
                         ],
                         const SizedBox(height: 16),
-                        _Roster(game: game, initiallyExpanded: past),
+                        if (!state.loading && !state.error)
+                          _Roster(game: game, initiallyExpanded: past),
                         if (mine != null && !past)
                           TextButton(
                             onPressed: locked ? null : () => _cancel(game),

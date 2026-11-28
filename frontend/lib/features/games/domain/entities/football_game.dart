@@ -37,11 +37,12 @@ class FootballSchedule {
         : date.add(const Duration(days: 1));
   }
 
-  static List<FootballGame> forDay(DateTime date) => [
+  static List<FootballGame> forDay(DateTime date, {bool fromCache = false}) => [
     for (final hour in hours)
       for (final pitch in pitches)
         FootballGame(
           pitch: pitch,
+          fromCache: fromCache,
           startTime: DateTime.utc(
             date.year,
             date.month,

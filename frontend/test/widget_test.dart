@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +18,7 @@ import 'package:basketvibe/features/games/domain/entities/football_game.dart';
 import 'package:basketvibe/features/games/presentation/cubit/football_cubit.dart';
 import 'package:basketvibe/features/games/presentation/pages/football_day_page.dart';
 import 'package:basketvibe/features/games/presentation/pages/football_booking_page.dart';
+
 import 'support/football_repository_fake.dart';
 
 class TestAuthCubit extends MockCubit<AuthState> implements AuthCubit {}
@@ -173,6 +175,27 @@ void main() {
     },
   );
 
+  testWidgets('guest sees pitches before Firestore confirms availability', (
+    tester,
+  ) async {
+    repository.waitForFirstSnapshot = true;
+    await tester.runAsync(() async => cubit.selectDate(cubit.state.date));
+    await tester.pumpWidget(shell(const FootballDayView()));
+    await tester.pumpAndSettle();
+    expect(find.text('Арена · крытое поле'), findsWidgets);
+    expect(find.text('Места уточняются'), findsWidgets);
+    expect(find.textContaining('Свободно 24 из 24'), findsNothing);
+
+    await tester.runAsync(() async {
+      repository.changes.add(repository.games);
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Свободно 24 из 24'), findsWidgets);
+    expect(find.text('Места уточняются'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('guest can preview the five spots on a narrow 4+1 pitch', (
     tester,
   ) async {
@@ -321,8 +344,10 @@ void main() {
         },
       ),
     ];
-    cubit.selectDate(
-      FootballSchedule.today().subtract(const Duration(days: 1)),
+    await tester.runAsync(
+      () async => cubit.selectDate(
+        FootballSchedule.today().subtract(const Duration(days: 1)),
+      ),
     );
     await tester.pumpWidget(
       shell(

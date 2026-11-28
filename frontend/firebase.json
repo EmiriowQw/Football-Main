@@ -8,8 +8,14 @@
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "headers": [
       {
-        "source": "**",
+        "regex": "^.*$",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      },
+      {
+        "regex": "^[/\\\\]assets[/\\\\]assets[/\\\\]venues[/\\\\][A-Za-z0-9_-]+-v[0-9]+[.]webp$",
+        "headers": [
+          { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        ]
       }
     ],
     "rewrites": [{ "source": "**", "destination": "/index.html" }]

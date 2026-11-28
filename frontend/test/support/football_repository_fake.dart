@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:basketvibe/features/games/domain/entities/football_game.dart';
 import 'package:basketvibe/features/games/domain/repositories/football_repository.dart';
 
@@ -7,11 +8,12 @@ class FootballRepositoryFake implements FootballRepository {
   List<FootballGame> games = [];
   Booking? saved;
   BookingFailure? failWith;
+  bool waitForFirstSnapshot = false;
   @override
   Stream<List<FootballGame>> watchDay(DateTime date) {
     if (games.isEmpty) games = FootballSchedule.forDay(date);
     return Stream.multi((controller) {
-      controller.add(games);
+      if (!waitForFirstSnapshot) controller.add(games);
       final subscription = changes.stream.listen(
         controller.add,
         onError: controller.addError,
